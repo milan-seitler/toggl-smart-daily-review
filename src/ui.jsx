@@ -2,16 +2,8 @@ import React from 'react'
 import * as Popover from '@radix-ui/react-popover'
 import * as Switch from '@radix-ui/react-switch'
 import * as Tooltip from '@radix-ui/react-tooltip'
-import {
-  IconX,
-  IconCheck,
-  IconDeviceMobile,
-  IconWifiOff,
-  IconClock,
-  IconCurrencyDollar,
-} from '@tabler/icons-react'
-import { Arc } from 'loading-dev'
-import { at, parseTime, duration, totals } from './day'
+import { IconX, IconCheck, IconClock } from '@tabler/icons-react'
+import { at, parseTime } from './day'
 
 export function Tip({ label, children }) {
   return (
@@ -72,15 +64,6 @@ export function Toggle({ label, checked, onChange }) {
     </Switch.Root>
   )
 }
-export function Billable({ value, onChange, label = 'Billable' }) {
-  return (
-    <label className="bill">
-      <IconCurrencyDollar size={15} />
-      {label}
-      <Toggle label={label} checked={value} onChange={onChange} />
-    </label>
-  )
-}
 export function ClockField({ label, value, onChange, invalid = false, placeholder = 'hh:mm' }) {
   return (
     <label className="clock-field">
@@ -97,6 +80,13 @@ export function ClockField({ label, value, onChange, invalid = false, placeholde
           aria-label={label}
           aria-invalid={invalid}
           onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+            const time = parseTime(value)
+            if (time === null) return
+            e.preventDefault()
+            onChange(at((time + (e.shiftKey ? 5 : 1) * (e.key === 'ArrowUp' ? 1 : -1) + 1440) % 1440))
+          }}
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => {
             const time = parseTime(value)
@@ -105,48 +95,5 @@ export function ClockField({ label, value, onChange, invalid = false, placeholde
         />
       </span>
     </label>
-  )
-}
-export function Status({ state, onClick, full = false }) {
-  const waiting = state.received !== state.revision
-  const label = !state.online
-    ? waiting
-      ? 'Waiting for iPhone'
-      : 'iPhone offline'
-    : waiting
-      ? 'Syncing…'
-      : state.revision
-        ? 'Synced to iPhone'
-        : 'iPhone'
-  return (
-    <button
-      className={'status ' + (!state.online ? 'warn' : '') + (full ? ' full' : '')}
-      onClick={onClick}
-      aria-label={label}
-    >
-      {!state.online ? (
-        <IconWifiOff size={16} />
-      ) : waiting ? (
-        <Arc size={15} />
-      ) : (
-        <IconDeviceMobile size={16} />
-      )}
-      <span aria-live="polite">{label}</span>
-      {state.online && !waiting && state.revision > 0 && <IconCheck size={14} className="success" />}
-    </button>
-  )
-}
-export function Amounts({ day, preview = false }) {
-  const { logged, billable } = totals(day)
-  return (
-    <div className="amounts" aria-live="polite">
-      <span>
-        {preview ? 'After saving' : 'Logged'}
-        <b>{duration(logged)}</b>
-      </span>
-      <span>
-        Billable<b>{duration(billable)}</b>
-      </span>
-    </div>
   )
 }

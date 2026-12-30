@@ -1,0 +1,413 @@
+/* Calendar entries keep a separate hit target so the timer can be focused on its own. */
+.starter .entry-box,
+.starter.original .block {
+  border-radius: 8px;
+  padding: 4px 7px;
+  line-height: 15px;
+  font-size: 12px;
+  user-select: none;
+  --play-size: 24px;
+}
+.entry-box .block-name b,
+.original .block-name b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.entry-task {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--muted);
+}
+.entry-hit {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  outline-offset: -2px;
+}
+.entry-box:not(.running) .entry-hit {
+  cursor: grab;
+}
+.grid.dragging .entry-box .entry-hit {
+  cursor: grabbing;
+}
+.entry-hit .grip {
+  height: min(8px, 25%);
+  left: 0;
+  width: 100%;
+}
+.entry-box .block-duration span {
+  display: none;
+}
+.entry-play {
+  width: var(--play-size, 24px);
+  height: var(--play-size, 24px);
+  border-radius: 50%;
+  color: var(--on);
+  background: var(--accent);
+  flex-shrink: 0;
+}
+.entry-play:hover {
+  background: var(--press);
+}
+.entry-play svg {
+  width: 62%;
+  height: 62%;
+}
+.entry-box .entry-play {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.12s,
+    background-color 0.12s;
+}
+.entry-box:is(:hover, :focus-within, [data-open='true']) .entry-play {
+  opacity: 1;
+  pointer-events: auto;
+}
+.entry-box:is(:hover, :focus-within, [data-open='true']) .block-duration span {
+  display: inline;
+}
+.starter .entry-box.plan:is(:hover, :focus-within, [data-open='true']) {
+  background: var(--tint);
+}
+.starter .entry-box.log:is(:hover, :focus-within, .emphasized, [data-open='true']):not(.running, .mobile-change) {
+  background: color-mix(in srgb, var(--line) 94%, var(--muted));
+}
+.starter .entry-box:is(.first, .second) {
+  --play-size: 18px;
+  padding-bottom: 3px;
+}
+.stacked-logs .actual .block.first {
+  right: 3px;
+  padding-bottom: calc(var(--hour-size) / 3);
+}
+.stacked-logs .actual .block.second {
+  left: 16px;
+  outline: 1px solid var(--bg);
+}
+.stacked-logs .first .entry-play {
+  bottom: calc(var(--hour-size) / 3);
+}
+.stacked-logs .first .block-duration {
+  margin-top: 0;
+}
+.starter .entry-box.short {
+  --play-size: 16px;
+  padding-block: 0;
+}
+.entry-box.short .entry-play {
+  bottom: calc(50% - 8px);
+  right: 6px;
+}
+.entry-box.short:has(.entry-play):is(:hover, :focus-within, [data-open='true']) .block-name {
+  padding-right: 20px;
+}
+.entry-box:is(.tiny, .sliver) .entry-play {
+  display: none;
+}
+@container (max-width: 230px) {
+  .starter .entry-box:is(.first, .second) .block-duration span {
+    display: none;
+  }
+}
+
+.pop.entry-details {
+  width: 386px;
+  padding: 0;
+  outline: 0;
+  box-shadow:
+    0 8px 26px #0002,
+    0 2px 8px #0001;
+}
+.entry-form {
+  padding: 16px 16px 12px;
+}
+.entry-form > .mobile-time-notice {
+  margin: 12px -16px 0;
+  padding: 8px 16px;
+  background: color-mix(in srgb, var(--stop) 10%, var(--bg));
+}
+.entry-form > .mobile-time-notice:last-child {
+  margin-bottom: -12px;
+  border-radius: 0 0 8px 8px;
+}
+.entry-heading,
+.entry-chips,
+.entry-timing,
+.entry-timing > *,
+.entry-repeat,
+.entry-form footer,
+.entry-project {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.entry-heading {
+  height: 32px;
+  padding: 0 4px 0 8px;
+  gap: 0;
+  color: var(--muted);
+}
+.entry-heading strong {
+  margin-right: auto;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.entry-heading .entry-play {
+  margin-right: 6px;
+}
+.entry-heading .entry-ai {
+  margin-inline: 7px;
+  color: var(--accent);
+}
+.entry-description {
+  width: 100%;
+  margin: 8px 0 15px;
+  font-size: 16px;
+  line-height: 24px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.original-details {
+  overflow-wrap: anywhere;
+}
+.original-details .entry-chips {
+  margin: 4px 8px;
+  color: var(--muted);
+}
+.original-details .entry-timing > div {
+  justify-content: center;
+}
+input.entry-description:is(:hover, :focus) {
+  background: var(--sub);
+}
+.entry-chips button {
+  min-width: 0;
+  border: 1px dashed var(--stroke);
+  color: var(--muted);
+  padding: 0 11px;
+  height: 28px;
+  gap: 7px;
+}
+.entry-chips button:disabled {
+  opacity: 0.35;
+}
+.entry-chips button:hover:not(:disabled) {
+  background: var(--hover);
+}
+.entry-chips button span,
+.entry-menu .grow {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.entry-project {
+  min-width: 0;
+  gap: 0;
+}
+.entry-project.assigned {
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
+}
+.entry-project.assigned button {
+  color: var(--accent);
+  border: none;
+}
+.entry-project.assigned button + button {
+  border-left: 1px solid color-mix(in srgb, var(--accent) 23%, transparent);
+  border-radius: 0 8px 8px 0;
+}
+.entry-chips > button {
+  max-width: 100px;
+}
+.entry-timing {
+  margin-top: 12px;
+}
+.entry-timing > * {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  gap: 4px;
+  white-space: nowrap;
+  background: var(--sub);
+}
+.entry-timing svg {
+  color: var(--muted);
+}
+.entry-timing div:nth-child(2) {
+  min-width: 0;
+  max-width: 170px;
+  flex: 1;
+  padding-inline: 5px;
+  gap: 2px;
+}
+.entry-timing input {
+  padding: 0;
+  flex: 1;
+  width: 0;
+  text-align: center;
+}
+.entry-timing input:read-only {
+  cursor: default;
+}
+.entry-timing div:last-child input {
+  flex: none;
+  width: auto;
+  field-sizing: content;
+  min-width: 20px;
+  max-width: 62px;
+}
+.entry-timing[data-overnight='true'] {
+  gap: 5px;
+}
+.entry-timing[data-overnight='true'] div:last-child svg {
+  display: none;
+}
+.entry-timing div:focus-within {
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.entry-timing sup {
+  color: var(--yellow);
+}
+.entry-repeat {
+  font-size: 12px;
+  margin-top: 8px;
+  line-height: 16px;
+  color: var(--muted);
+  gap: 4px;
+}
+.entry-form footer {
+  border-top: 1px solid var(--line);
+  padding: 12px 16px 16px;
+  margin: 12px -16px -12px;
+  justify-content: space-between;
+}
+.entry-form footer button {
+  min-width: 92px;
+}
+.entry-form footer button:disabled {
+  opacity: 0.5;
+}
+.entry-form footer small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.pop.entry-menu {
+  --hover: light-dark(#f5f5f5, var(--line));
+  box-shadow: 0 2px 6px rgb(0 0 0 / 16%);
+  min-width: 185px;
+  max-width: min(390px, 95vw);
+  outline: none;
+  overflow-y: auto;
+  max-height: var(--radix-popover-content-available-height);
+}
+.pop.entry-menu.detail-menu {
+  min-width: 160px;
+}
+.entry-menu .option,
+.entry-menu-heading {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  gap: 8px;
+  padding: 0 12px;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.entry-menu .option > svg,
+.entry-menu small {
+  color: var(--muted);
+}
+.entry-menu small {
+  font-size: inherit;
+  flex: none;
+  margin-left: 10px;
+}
+.entry-suggested {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: auto;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--tint);
+  color: var(--press);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+.entry-menu .ai-option {
+  font-weight: 600;
+}
+.entry-menu .ai-option svg:first-child {
+  color: var(--accent);
+}
+.entry-menu hr {
+  margin: 4px 0;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+.entry-menu-heading {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  line-height: 16px;
+  padding: 12px 12px 4px;
+}
+.entry-menu-heading ~ .option:not(.delete-option) {
+  padding-left: 36px;
+}
+.entry-menu .delete-option,
+.entry-menu .delete-option > svg {
+  color: var(--err);
+}
+.entry-menu button:disabled {
+  opacity: .4;
+}
+.entry-menu .option:not(:disabled):hover {
+  background: var(--hover);
+  color: light-dark(#1c1a1c, var(--fg));
+}
+.pop.entry-menu .option.delete-option:not(:disabled):hover {
+  color: var(--err);
+}
+.entry-picker input {
+  width: 254px;
+  padding: 8px;
+  margin-bottom: 4px;
+  background: var(--sub);
+  border-radius: 6px;
+}
+
+.entry-hit[data-picked='true'],
+.timeline-row:has(> .timeline-entry[data-picked='true']) {
+  box-shadow: inset 0 0 0 1.5px var(--selection-color, var(--accent));
+  border-radius: 8px;
+}
+.mobile-change .entry-hit:focus-visible {
+  outline-color: var(--selection-color);
+}
+.merge-menu .merge-note {
+  padding: 5px 12px 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.merge-menu .merge-option > svg {
+  color: inherit;
+}
+.merge-menu .option small {
+  margin-left: auto;
+}
+.merge-menu .entry-picker input {
+  display: block;
+}
+.merge-menu .entry-picker button {
+  justify-content: center;
+  color: var(--accent);
+}

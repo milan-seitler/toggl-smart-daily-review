@@ -1,0 +1,251 @@
+.phone-shade, .log-sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+.phone-shade {
+  background: #0006;
+}
+.log-sheet {
+  top: 59px;
+  background: var(--bg);
+  border-radius: 9px 9px 0 0;
+  outline: none;
+  box-shadow: 0 -3px 12px #0002;
+  container-type: inline-size;
+}
+.log-sheet form {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.log-sheet header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 8px;
+}
+.log-sheet header::before {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--stroke);
+}
+.log-sheet h2 {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.log-sheet header button {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--sub);
+  border: 1px solid var(--line);
+}
+.log-sheet header svg { stroke-width: 2.5; }
+.log-sheet header .save-log {
+  background: var(--accent);
+  border: none;
+  color: var(--on);
+}
+.log-sheet button:disabled { opacity: .45; }
+.log-sheet .phone-body { padding: 0 16px 16px; }
+.log-info { padding: 0 8px 30px; }
+.log-info strong {
+  display: block;
+  font-size: 23px;
+  line-height: 28px;
+  font-weight: 750;
+}
+.log-info > input {
+  width: 100%;
+  font-size: 17px;
+  margin-top: 6px;
+  padding: 0;
+  line-height: 24px;
+}
+.log-info > input::placeholder { color: var(--muted); }
+.log-options, .log-picker {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.log-options {
+  margin-top: 34px;
+  flex-wrap: wrap;
+  max-width: 325px;
+}
+.log-options button, .log-picker input {
+  display: block;
+  border: 1px solid var(--faint);
+  font-size: 14px;
+  font-weight: 450;
+  border-radius: 8px;
+  padding: 5px 7px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-picker input { flex: 1; }
+.log-options [aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--press);
+  border-color: var(--accent);
+}
+.log-sheet h3 {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 20px;
+  margin-bottom: 6px;
+}
+.log-duration {
+  background: var(--sub);
+  border-radius: 16px;
+  padding: 8px 8px 30px;
+}
+.log-clocks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+}
+.log-time-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  border-radius: 9px;
+  border: 1px solid var(--stroke);
+  padding: 7px;
+  background: var(--bg);
+  font-size: 14px;
+  font-weight: 450;
+}
+.log-time-field span, .log-time-field select {
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.log-time-field select {
+  font: inherit;
+  color: inherit;
+  background: none;
+  appearance: none;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+.log-time-field input {
+  width: 4.45em;
+  flex: none;
+  padding: 0;
+  text-align: right;
+}
+.log-time-field:focus-within, .log-picker input:focus { border-color: var(--accent); }
+.log-rounding {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 0 24px;
+}
+.log-rounding button, .log-dial .dial-round {
+  color: var(--accent);
+  text-transform: uppercase;
+  font-weight: 600;
+  font-size: min(3cqw, 12px);
+  letter-spacing: .15px;
+}
+.log-dial {
+  margin: auto;
+  width: min(100%, 300px);
+  aspect-ratio: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  container-type: inline-size;
+}
+.log-dial > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dial-arc {
+  stroke: light-dark(#371f34, #d59bcd);
+  stroke-width: 16;
+}
+.dial-grip {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 32px;
+  height: 32px;
+  color: var(--on);
+  border-radius: 50%;
+  touch-action: none;
+  cursor: grab;
+  background: var(--grip);
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--grip) 15%, transparent);
+}
+.dial-grip.begin { --grip: var(--accent); }
+.dial-grip.finish { --grip: var(--stop); }
+.dial-grip:active { cursor: grabbing; }
+.dial-duration {
+  position: relative;
+  transform: translateY(-17%);
+  display: flex;
+  align-items: baseline;
+  padding: 5px;
+  border-radius: 8px;
+  font-size: 11.6cqw;
+  line-height: 1.48;
+  font-weight: 700;
+  box-shadow: 0 0 12px #0003;
+  background: var(--sub);
+  border: 1px solid var(--stroke);
+  font-variant-numeric: tabular-nums;
+}
+.dial-duration input {
+  width: 2.94em;
+  text-align: center;
+  padding: 0;
+}
+.dial-duration span { font-size: .68em; }
+.log-dial .dial-round {
+  position: absolute;
+  top: 57.5%;
+  font-size: 4cqw;
+}
+.log-sheet [role='alert'] {
+  padding: 4px 16px;
+  text-align: center;
+  color: var(--err);
+}
+.log-sheet footer {
+  border-top: 1px solid var(--stroke);
+  display: flex;
+  padding: 0 8px 25px;
+}
+.log-sheet footer button {
+  flex: 1;
+  height: 44px;
+  font-size: 16px;
+}
+.log-sheet footer button:last-child { color: var(--err); }
+@media (pointer: coarse) {
+  .standalone .log-sheet { top: max(12px, env(safe-area-inset-top)); }
+  .standalone .log-sheet footer { padding-bottom: env(safe-area-inset-bottom); }
+}
+@container (max-width: 375px) {
+  .log-clocks { gap: 3px; }
+  .log-time-field { flex-direction: column; font-size: 14px; padding: 4px; }
+  .log-time-field input { text-align: center; }
+}

@@ -1,127 +1,179 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useEffectEvent, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import * as Dialog from '@radix-ui/react-dialog'
+import { IconInfoCircle, IconRotate } from '@tabler/icons-react'
 import {
-  IconClock,
-  IconChartBar,
-  IconCalendar,
-  IconList,
-  IconCalendarPause,
-  IconSettings,
-  IconLayoutSidebar,
-  IconLayoutSidebarRight,
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconPlayerStopFilled,
-  IconPlayerPlayFilled,
-  IconCurrencyDollar,
-  IconFolder,
-  IconUsers,
-  IconRotate,
-  IconCircleCheck,
-  IconBell,
-  IconDeviceMobile,
-  IconChecklist,
-  IconCheck,
-} from '@tabler/icons-react'
-import { change, session, receive, client, project, sections, unresolved, elapsed, plans, range } from './day'
-import { Status, IconButton, Menu, Option, Toggle } from './ui'
-import { Review } from './review'
-import { Phone, PhoneDialog, Today } from './phone'
-import { LogList, Calendar } from './calendar'
+  change,
+  timerTitle,
+  noDescription,
+  receive,
+  at,
+  weekTime,
+  elapsed,
+  plansFor,
+  range,
+  weekLoggedSeconds,
+  gapParts,
+  asGap,
+} from './day'
+import { useSession, useTheme } from './useSession'
+import { Option, Toggle } from './ui'
+import { Phone, PhoneDialog } from './phone'
+import { Calendar } from './calendar'
+import { initialProposal, morning, newExample, scenarios } from './scenarios'
+import { CalendarSummary, CalendarToolbar, Sidebar, TimerBar } from './workspace'
+import {
+  applyChanges,
+  changedSections,
+  fitTimeline,
+  hasRemainingReview,
+  propose,
+  reconcile,
+  revise,
+  selection,
+  undoBatch,
+} from './proposal'
+import { editPhoneLog } from './logEdits'
+import { useLogSelection } from './entry'
+import { UndoToast, SuggestionCard } from './suggestions'
 import './style.css'
+import './phone.css'
+import './timeline.css'
+import './entry.css'
 
-const key = 'toggl-afternoon-v1'
 const params = new URLSearchParams(location.search)
-function read() {
-  const item = localStorage.getItem(key)
-  if (item) return JSON.parse(item)
-  const fresh = session()
-  localStorage.setItem(key, JSON.stringify(fresh))
-  return fresh
-}
-const firstIssue = (day) => sections.find((k) => unresolved(day, k)) ?? null
-const media = matchMedia('(max-width: 700px)')
-function App() {
-  const [state, setState] = useState(read)
-  const { day, online, revision, received } = state
-  const [active, activate] = useState(() => firstIssue(day))
-  const [panel, setPanel] = useState(true)
-  const [draft, setDraft] = useState(null)
-  const [history, setHistory] = useState(false)
-  const [phone, show] = useState(false)
+const companion = params.has('phone')
+const route = params.get('view') ?? document.documentElement.dataset.view
+const requested = params.get('scenario') ?? route
+const initialScenario = scenarios.some(([id]) => id === requested) ? requested : 'split'
+
+function Prototype() {
+  const [scenario, setScenario] = useState(initialScenario)
+  const [drafts, setDrafts] = useState({})
+  const [theme, setTheme] = useTheme()
   const [compact, collapse] = useState(false)
-  const [theme, setTheme] = useState(() => localStorage.getItem(key + '-theme') || 'dark')
-  const [tab, setTab] = useState('Timer')
-  const [mode, setMode] = useState('Split')
+  function switchScenario(id, snapshot) {
+    if (id === scenario) return
+    setDrafts(previous => ({ ...previous, [scenario]: snapshot }))
+    if (location.protocol !== 'file:') {
+      const url = new URL(location.href)
+      url.searchParams.delete('view')
+      if (id === 'split' && !document.documentElement.dataset.view) url.searchParams.delete('scenario')
+      else url.searchParams.set('scenario', id)
+      window.history.replaceState(null, '', url)
+    }
+    setScenario(id)
+  }
+  return <App key={scenario} snapshot={drafts[scenario]} {...{ scenario, switchScenario, theme, setTheme, compact, collapse }} />
+}
+
+const media = matchMedia('(max-width: 700px)')
+
+function App({ scenario, switchScenario, snapshot, theme, setTheme, compact, collapse }) {
+  const [message, setMessage] = useState('')
+  const { state, read, write, incoming } = useSession(scenario, !!snapshot || companion, updateReview, setMessage)
+  const restore = snapshot?.started === state.started
+  const { day, online, revision, received } = state
+  const [gesture, setGesture] = useState(null)
+  const [draft, setDraft] = useState(null)
+
+  const [phone, show] = useState(false)
+
+  const [showPlanned, setShowPlanned] = useState(true)
+  const [weekly, setWeekly] = useState(restore ? snapshot.weekly : true)
+  const [proposal, setProposal] = useState(() => initialProposal(state, scenario, snapshot))
+  const [highlight, setHighlight] = useState(null)
+  const [result, setResult] = useState(null)
+  const [editNotice, setEditNotice] = useState(null)
+  const [resume, askResume] = useState(false)
   const [zoom, setZoom] = useState(1)
-  const [today, setToday] = useState(false)
+  const [dayIndex, setDayIndex] = useState(0)
+  const today = dayIndex === 1
   const [reset, askReset] = useState(false)
   const [narrow, setNarrow] = useState(media.matches)
-  const [mobileReview, setReview] = useState(false)
-  const [message, setMessage] = useState('')
+
+  const [syncNotice, setSyncNotice] = useState('')
   const [now, setNow] = useState(Date.now)
   const [title, typeTitle] = useState('')
-  const [billable, bill] = useState(true)
+
+  const [confirmedTimer, setConfirmedTimer] = useState(restore ? snapshot.confirmedTimer : undefined)
   const running = day.call.end === null
+  const stillTracking = running && confirmedTimer === state.started
+  const showReminder = running && !stillTracking
   const live = state.today.at(-1)?.end === null ? state.today.at(-1) : null
-  // Keep a reopened demo on the same simulated morning.
-  const tick =
-    (1440 + 9 * 60 + 12) * 60 + Math.min(10079, Math.max(0, Math.floor((now - state.started) / 1000)))
-  const done = !firstIssue(day)
-  const isPhone = params.has('phone') || (narrow && !phone)
-  const asPhone = isPhone && !mobileReview
+  // The example covers yesterday and today only.
+  const tick = Math.min(48 * 3600 - 1, morning + Math.max(0, Math.floor((now - state.started) / 1000)))
+  const isPhone = companion || (narrow && !phone)
   const desktop = !isPhone
-  const preview = !!draft && !!active && !history && JSON.stringify(day[active]) !== JSON.stringify(draft)
-  const view = preview ? { ...day, [active]: draft } : day
-  function write(next) {
-    localStorage.setItem(key, JSON.stringify(next))
-    setState(next)
+  const inCalendar = desktop && dayIndex === 0
+  const paused = desktop && proposal?.hidden
+  const review = inCalendar && !paused && proposal
+  const expanded = !!review?.expanded
+  const week = inCalendar && weekly && !expanded
+  // Only Monday has plans in the example. All seven days follow the visible range.
+  const planned = showPlanned && inCalendar && plansFor(day).length > 0
+  const editor = review?.editor
+  const projected = gesture?.value ?? draft
+  const target = gesture?.key ?? editor?.key
+  const changes = proposal && !paused ? selection(day, proposal) : {}
+  const staged = review ? changes : {}
+  const complete = expanded && !editor && !Object.keys(staged).length
+  const edited = projected && target ? { [target]: projected } : {}
+  const pushed = gesture?.pushed
+  const suggested = { ...day, ...staged, ...(pushed && { [pushed.key]: pushed.value }), ...edited }
+  const preview = Object.keys(staged).length > 0 || !!(target && projected)
+  const view = paused && !gesture ? day : preview ? suggested : day
+  const pair = useLogSelection(day, proposal, view, changeLogs)
+  function changeLogs({ changes, mergedId, deleted, notice, error }) {
+    if (error) return setMessage(error)
+    setHighlight(null)
+    if (!review) return apply(changes, notice)
+    let next = proposal
+    for (const [key, value] of Object.entries(changes)) next = revise(next, key, value)
+    updateProposal(next, { mergedId, deleted, notice })
   }
-  useEffect(() => {
-    const sync = (e) => {
-      if (e.key === key && e.newValue) {
-        const updated = JSON.parse(e.newValue)
-        if (updated.revision !== revision || updated.started !== state.started) {
-          setDraft(null)
-          activate(firstIssue(updated.day))
-          setMessage('Updated in another window.')
-        }
-        setState(updated)
+  function clearDraft() {
+    setHighlight(null)
+    setDraft(null)
+    setGesture(null)
+  }
+  function updateReview(updated) {
+    const changed = changedSections(day, updated.day)
+    if (updated.started === state.started && changed.length && proposal && !companion) {
+      const source = updated.history.at(-1)?.source
+      const next = reconcile(day, updated.day, proposal, source)
+      setProposal(next)
+      setEditNotice(null)
+      if (source === 'iPhone' && !proposal.hidden && changed.includes('call')) {
+        const call = updated.day.call
+        const kept = selection(updated.day, next).call && !call.pending
+        setSyncNotice(next.mobileEnds.call != null ? ''
+          : kept ? 'Timer updated on mobile. Your draft was kept.'
+          : call.discarded ? 'Timer discarded on mobile'
+          : call.pending ? 'Timer stopped on mobile'
+          : 'Timer updated on mobile · ' + range(call))
       }
+    } else if (updated.started !== state.started || changed.length) {
+      clearDraft()
+      setProposal(!updated.revision ? initialProposal(updated, scenario) : null)
     }
-    const resize = () => setNarrow(media.matches)
-    window.addEventListener('storage', sync)
-    media.addEventListener('change', resize)
-    return () => {
-      window.removeEventListener('storage', sync)
-      media.removeEventListener('change', resize)
-    }
-  }, [revision, state.started])
+    setResult(null)
+    askResume(false)
+  }
+
   useEffect(() => {
-    if (!online || received === revision) return
-    const id = setTimeout(() => {
-      const latest = read()
-      if (
-        latest.started === state.started &&
-        latest.revision === revision &&
-        latest.online &&
-        latest.received !== revision
-      )
-        write(receive(latest, revision))
-    }, 700)
-    return () => clearTimeout(id)
-  }, [online, revision, received, state.started])
+    const resize = () => {
+      setNarrow(media.matches)
+      if (!media.matches) clearDraft()
+    }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem(key + '-theme', theme)
-  }, [theme])
   useEffect(() => {
     if (message) {
       const id = setTimeout(() => setMessage(''), 3600)
@@ -129,120 +181,245 @@ function App() {
     }
   }, [message])
   useEffect(() => {
-    const esc = (e) => {
-      if (e.key === 'Escape' && !e.defaultPrevented && !phone && !reset) {
-        if (history) setHistory(false)
-        else if (active) {
-          activate(null)
-          setDraft(null)
-        } else if (!desktop) setReview(false)
-        else setPanel(false)
-      }
+    if (!syncNotice || phone) return
+    const id = setTimeout(() => setSyncNotice(''), 3600)
+    return () => clearTimeout(id)
+  }, [syncNotice, phone])
+  const canUndoSave = desktop && result?.batch === revision && (week || dayIndex === result.dayIndex)
+  const undoSave = result?.wasRunning ? () => askResume(true) : revert
+  const onKeyDown = useEffectEvent(e => {
+    if (e.defaultPrevented || phone || reset || resume || e.target.closest('[role="dialog"]')) return
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && (review?.previous || canUndoSave) &&
+        !editor && !e.target.closest('input, textarea, [contenteditable], [role="dialog"]')) {
+      e.preventDefault()
+      if (canUndoSave) undoSave()
+      else undoEdit()
     }
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [active, history, phone, reset, desktop])
-  function open(k) {
-    setDraft(null)
-    activate(k)
-    setHistory(false)
-    setPanel(true)
-    setToday(false)
-    setTab('Timer')
-    if (!desktop) setReview(true)
+    if (e.key === 'Escape') {
+      if (editor) cancelEdit()
+      else if (expanded) collapseReview()
+      else if (review) dismiss()
+    }
+  })
+  useEffect(() => {
+    const listen = event => onKeyDown(event)
+    window.addEventListener('keydown', listen)
+    return () => window.removeEventListener('keydown', listen)
+  }, [])
+
+  function confirmTracking() {
+    if (proposal) {
+      const next = revise(proposal, 'call', proposal.values.call, false)
+      const fitted = fitTimeline(day, { ...day, ...selection(day, proposal) }, next)
+      if (!fitted) {
+        setMessage('Adjust the entries that overlap the running timer first.')
+        return
+      }
+      setProposal(hasRemainingReview(day, fitted) ? fitted : null)
+    }
+    setConfirmedTimer(state.started)
   }
-  function close() {
-    if (!desktop) setReview(false)
-    setPanel(false)
-    activate(null)
-    setHistory(false)
-    setDraft(null)
+  function dismiss() {
+    clearDraft()
+    setEditNotice(null)
+    if (proposal) setProposal({ ...propose(day), hidden: true })
+  }
+  function resumeReview() {
+    // Start from the current calendar without recording the discarded draft as an undo step.
+    clearDraft()
+    setResult(null)
+    setProposal(propose(day))
+  }
+  function undoEdit() {
+    clearDraft()
+    setEditNotice(null)
+    const { undoConfirmation, wasConfirmed, ...previous } = proposal.previous
+    if (undoConfirmation) setConfirmedTimer(undefined)
+    // Only a sidebar confirmation made after this edit overrides its timer selection.
+    const selected = stillTracking && !wasConfirmed && !undoConfirmation
+      ? { ...previous.selected, call: false }
+      : previous.selected
+    setProposal({ ...previous, selected, hidden: false, expanded, editor: null })
+  }
+  function updateProposal(next, { keepRunning = false, mergedId, deleted, notice } = {}) {
+    next = fitTimeline(day, { ...day, ...staged }, next)
+    if (!next) {
+      setMessage('These logs would overlap. Adjust the neighboring entry first.')
+      return
+    }
+    if (keepRunning) setConfirmedTimer(state.started)
+    if (proposal?.editor || next.editor) clearDraft()
+    const previous = proposal ?? { ...propose(day), selected: {} }
+    if (!next.editor && JSON.stringify(selection(day, previous)) !== JSON.stringify(selection(day, next))) {
+      next = {
+        ...next,
+        mergedId,
+        previous: { ...previous, editor: null, wasConfirmed: stillTracking, undoConfirmation: keepRunning && showReminder },
+      }
+      const parts = draft => gapParts(selection(day, draft).gap ?? day.gap).length
+      const delta = parts(next) - parts(previous)
+      setEditNotice({
+        previous: next.previous,
+        text: notice ?? (deleted ? 'Entries deleted' : mergedId ? 'Entries merged' : delta > 0 ? 'Planned time added' : delta < 0 ? 'Time removed from draft' : 'Time log updated'),
+      })
+    }
+    setProposal({ ...next, hidden: false })
+    setDayIndex(0)
+    setResult(null)
+  }
+  function expand() {
+    setProposal({ ...proposal, expanded: true })
+  }
+  function collapseReview() {
+    if (!Object.keys(staged).length) return dismiss()
+    clearDraft()
+    setProposal({ ...proposal, expanded: false, editor: null })
+  }
+  function cancelEdit() {
+    clearDraft()
+    setProposal({ ...proposal, editor: null })
+  }
+  function openTimer() {
+    if (editor) return
+    const base = proposal && !proposal.hidden ? proposal : { ...propose(day), selected: {} }
+    clearDraft()
+    setDayIndex(0)
+    setProposal({ ...base, hidden: false, expanded: true, editor: { key: 'call', id: Date.now() } })
+  }
+  function reviseSuggestion(k, value, neighbor) {
+    const next = revise(proposal, k, value)
+    updateProposal(neighbor ? revise(next, neighbor.key, neighbor.value) : next)
+  }
+  function removePart(index) {
+    const gap = asGap(gapParts(view.gap).filter((_, i) => i !== index))
+    if (gap) reviseSuggestion('gap', gap)
+    else if (gapParts(day.gap).length) reviseSuggestion('gap', { empty: true })
+    else updateProposal(revise(proposal, 'gap', proposal.values.gap, false))
+  }
+  function apply(changes, notice, keepReview = false) {
+    const latest = read()
+    if (latest.started !== state.started || latest.revision !== revision) {
+      incoming(latest)
+      return
+    }
+    const next = applyChanges(latest, changes)
+    if (!write(next)) return
+    clearDraft()
+    setEditNotice(null)
+    setProposal(keepReview && proposal ? reconcile(day, next.day, proposal)
+      : paused ? { ...propose(next.day), hidden: true } : null)
+    setResult({
+      undoProposal: proposal,
+      dayIndex,
+      batch: next.revision,
+      notice,
+      wasRunning: !!changes.call && running,
+    })
+  }
+  function saveWeekLog(index, gap, notice = 'Time entry updated') {
+    const latest = read()
+    if (latest.started !== state.started || latest.revision !== revision) return incoming(latest)
+    const batch = revision + 1
+    const parts = gapParts(gap).map((part, i) => ({ ...part, uid: part.uid ?? batch + '-' + i }))
+    const weekLogs = { ...latest.weekLogs, [index]: asGap(parts) }
+    if (!write({ ...latest, weekLogs, revision: batch })) return
+    setEditNotice(null)
+    setResult({ batch, dayIndex: index, beforeWeekLogs: latest.weekLogs ?? {}, notice })
+  }
+  function revert() {
+    const latest = read()
+    if (latest.started !== state.started || latest.revision !== result.batch) return
+    if (result.beforeWeekLogs) {
+      if (write({ ...latest, weekLogs: result.beforeWeekLogs, revision: revision + 1 })) setResult(null)
+      return
+    }
+    const restored = undoBatch(latest, result.batch)
+    if (!write(restored)) return
+    askResume(false)
+    setResult(null)
+    setProposal(result.undoProposal)
   }
   function save(k, value, source = 'Web') {
     const latest = read()
-    if (latest.started !== state.started || latest.revision !== revision) {
-      setState(latest)
-      open(firstIssue(latest.day))
-      setMessage('The record changed. Review the latest times.')
-      return
-    }
-    if (JSON.stringify(latest.day[k]) === JSON.stringify(value)) {
-      open(firstIssue(latest.day))
-      return
-    }
+    if (latest.started !== state.started || latest.revision !== revision) return incoming(latest)
     const next = change(latest, k, value, source)
-    write(next)
-    open(firstIssue(next.day))
-    if (source === 'iPhone') setReview(false)
+    if (write(next) && !companion) incoming(next)
   }
-  function undo() {
-    const latest = read()
-    if (latest.revision !== revision || latest.started !== state.started) return
-    const last = latest.history.at(-1)
-    if (!last || last.before?.end === null) return
-    const next = change(latest, last.key, last.before)
-    next.history = latest.history.slice(0, -1)
-    write(next)
-    open(last.key)
-  }
-  function track(source = 'Web') {
+  function track(source = 'Web', description = title) {
     if (running) {
-      open('call')
+      save('call', { ...day.call, end: Math.floor(tick / 60), pending: true }, source)
       return
     }
     const s = read()
     if (s.revision !== revision || s.started !== state.started) return
     const entries = s.today.slice()
     if (live) entries[entries.length - 1] = { ...live, end: Math.max(tick, live.start + 1) }
-    else entries.push({ title: title.trim() || 'Website redesign', start: tick, end: null, billable })
+    else
+      entries.push({
+        title: description.trim() || noDescription,
+        start: tick,
+        end: null,
+        billable: false,
+      })
     const next = { ...s, today: entries, revision: revision + 1 }
-    write(source === 'iPhone' ? receive(next, next.revision) : next)
+    if (!write(source === 'iPhone' ? receive(next, next.revision) : next)) return
+    setResult(null)
     typeTitle('')
-    if (source === 'Web') viewToday()
+    if (source === 'Web' && !live) viewToday()
   }
   function restart() {
-    const fresh = session()
-    write(fresh)
+    const fresh = newExample(scenario)
+    if (!write(fresh)) return
     setNow(fresh.started)
-    open('call')
-    setMode('Split')
+    clearDraft()
+    setConfirmedTimer(undefined)
+    setResult(null)
+    setEditNotice(null)
+    setSyncNotice('')
+    setMessage('')
+    setDayIndex(0)
+    setShowPlanned(true)
+    setWeekly(true)
+    setProposal(initialProposal(fresh, scenario))
     setZoom(1)
     askReset(false)
-    setReview(false)
     typeTitle('')
-    bill(true)
     show(false)
   }
+  function savePhoneLog(entry, fields) {
+    const latest = read()
+    if (latest.started !== state.started || latest.revision !== revision || !latest.online) {
+      incoming(latest)
+      return 'This log changed. Reopen it to see the latest version.'
+    }
+    const result = editPhoneLog(latest, entry, fields, tick)
+    if (result.error) return result.error
+    if (!write(result.state)) return 'Couldn’t save changes. Please try again.'
+    if (!companion) incoming(result.state)
+  }
   const phoneProps = {
+    savePhoneLog,
     state,
     tick,
     online: (v) => write({ ...read(), online: v }),
     save,
     track,
-    onReview: () => open(firstIssue(day)),
     setTheme,
     theme,
     restart,
+    phoneLink: '?scenario=' + scenario + '&phone',
   }
   function viewToday() {
-    close()
-    go('Timer')
-    setToday(true)
+    viewDay(1)
   }
-  const status = () => (desktop ? show(true) : close())
-  const renderReview = (
-    <Review
-      {...{ state, active, open, save, close, history, setHistory, view, undo }}
-      now={Math.floor(tick / 60)}
-      preview={setDraft}
-      showPhone={status}
-    />
-  )
-  const go = (name) => {
-    setTab(name)
-    setToday(false)
-    if (name !== 'Timer') close()
+  function viewDay(i) {
+    if (expanded && i !== 0) collapseReview()
+    setWeekly(false)
+    setDayIndex(i)
+    setHighlight(null)
   }
+  const nextStart = state.today.length ? Math.floor(state.today[0].start / 60) : undefined
+  const nowMinute = Math.floor(tick / 60)
   const preferences = (
     <>
       <label className="between">
@@ -259,271 +436,161 @@ function App() {
       </Option>
     </>
   )
-  if (asPhone) return <Phone standalone {...phoneProps} />
-  if (!desktop && mobileReview) return <div className="mobile-review-wrap">{renderReview}</div>
+  function scenarioOption([id, label]) {
+    return (
+      <Option key={id} selected={id === scenario} onClick={() => switchScenario(id, {
+        started: state.started, revision, day, confirmedTimer, proposal: proposal && { ...proposal, editor: null }, weekly,
+      })}>
+        {label}
+      </Option>
+    )
+  }
+  const debugOptions = (
+    <>
+      <small className="debug-heading">Scenarios</small>
+      {scenarios.map(scenarioOption)}
+    </>
+  )
+  if (isPhone) return <Phone standalone {...phoneProps} />
   const playing = running || live
-  const time = playing ? elapsed(tick - (running ? 990 * 60 : live.start)) : '0:00:00'
-  const name = running ? 'Client call' : live?.title
-  const reviewName = done ? 'Yesterday reviewed' : 'Review yesterday'
+  const time = playing ? elapsed(tick - (running ? day.call.start * 60 : live.start)) : '0:00:00'
+  const name = running ? timerTitle(day) : live?.title
+  const timerStart = week ? weekTime(day.call.start) : at(day.call.start)
+  const inline = review && !expanded
+  // Only the review shows the draft. The calendar totals follow the saved entries.
+  const seconds = weekLoggedSeconds(day, state.today, state.weekLogs)
+  const timerExcluded = (week || dayIndex <= 1) && running || (week || today) && live
+
+
+  function startEntry(description) {
+    if (running) {
+      setMessage('Review yesterday’s running timer before starting another.')
+      if (inCalendar) openTimer()
+    } else if (live) {
+      setMessage('Stop the current timer before starting another.')
+    } else track('Web', description)
+  }
+  const calendarReview = inCalendar && {
+    changeLogs,
+    pair,
+    stillTracking,
+    proposal: review || null,
+    resume: paused ? resumeReview : null,
+    highlight,
+    drop: review ? reviseSuggestion : (key, value, neighbor) => {
+      const changes = { [key]: value }
+      if (neighbor) changes[neighbor.key] = neighbor.value
+      apply(changes)
+    },
+    revise: reviseSuggestion,
+    removePart,
+    start: startEntry,
+  }
+  const schedule = {
+    entries: state.today, tick, logs: state.weekLogs, save: saveWeekLog, start: startEntry,
+    overnight: {
+      now: nextStart ?? nowMinute,
+      proposed: changes.call,
+      review: calendarReview || {
+        pair, start: startEntry,
+        drop: (key, value) => apply({ [key]: value }, 'Time entry updated', true),
+        changeLogs: ({ changes, notice }) => apply(changes, notice, true),
+      },
+    },
+  }
+  const suggestions = review && (
+    <SuggestionCard
+      review={calendarReview}
+      changes={staged}
+      pair={pair}
+      {...{ day, proposal, complete, removePart, nextStart, dismiss, apply, expand, cancelEdit, collapseReview }}
+      stopTimer={running ? () => track() : null}
+      undoEdit={proposal.previous ? undoEdit : null}
+      update={updateProposal}
+      preview={setDraft}
+      projected={suggested}
+      highlight={setHighlight}
+      now={nowMinute}
+      history={state.history}
+    />
+  )
   return (
     <div className={compact ? 'app collapsed' : 'app'}>
-      <nav className="sidebar" aria-label="Workspace">
-        <div className="space">
-          <Menu
-            label="Workspace"
-            align="start"
-            trigger={
-              <button className="workspace">
-                Freelance
-                <IconChevronDown size={16} />
-              </button>
-            }
-          >
-            <div className="option">
-              <IconCheck size={16} />
-              Freelance
-            </div>
-            {preferences}
-          </Menu>
-          <IconButton
-            label={compact ? 'Expand sidebar' : 'Collapse sidebar'}
-            icon={IconLayoutSidebar}
-            onClick={() => collapse(!compact)}
-          />
-        </div>
-        <div className="nav-scroll">
-          <div className="nav-timer">
-            <button
-              aria-label="Timer"
-              className={'nav-link ' + (tab === 'Timer' ? 'chosen' : '')}
-              onClick={() => go('Timer')}
-            >
-              <IconClock size={17} />
-              <span>Timer</span>
-            </button>
-            <button
-              aria-label={playing ? 'Stop timer from sidebar' : 'Start timer from sidebar'}
-              className="mini-play"
-              onClick={() => track()}
-            >
-              {playing ? <IconPlayerStopFilled size={12} /> : <IconPlayerPlayFilled size={13} />}
-            </button>
-          </div>
-          {playing && (
-            <button className="mini-status" onClick={() => (running ? open('call') : viewToday())}>
-              <b>{time}</b>
-              {name}
-            </button>
-          )}
-          {[
-            ['Analyze', [['Reports', IconChartBar]]],
-            [
-              'Plan',
-              [
-                ['Projects', IconFolder],
-                ['Tasks', IconChecklist],
-              ],
-            ],
-            ['Bill', [['Clients', IconUsers]]],
-          ].map(([group, items]) => (
-            <div className="nav-group" key={group}>
-              <span>
-                {group}
-                <IconChevronDown size={13} />
-              </span>
-              {items.map(([name, Icon]) => (
-                <button
-                  key={name}
-                  aria-label={name}
-                  title={name}
-                  onClick={() => go(name)}
-                  className={'nav-link ' + (tab === name ? 'chosen' : '')}
-                >
-                  <Icon size={17} />
-                  <span>{name}</span>
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-        <div className="side-foot">
-          <Menu
-            align="start"
-            label="Settings"
-            trigger={
-              <button aria-label="Settings" className="nav-link">
-                <IconSettings size={17} />
-                <span>Settings</span>
-              </button>
-            }
-          >
-            {preferences}
-          </Menu>
-          <div className="account">
-            <span>JD</span>
-            <b>Jamie Davis</b>
-            <IconButton
-              label="Activity"
-              icon={IconBell}
-              onClick={() => {
-                open(null)
-                setHistory(state.history.length > 0)
-              }}
-            />
-          </div>
-        </div>
-      </nav>
+      <Sidebar
+        {...{ compact, collapse, playing, time, showReminder, timerStart, track, debugOptions, preferences }}
+        onConfirm={editor ? null : confirmTracking}
+        onTimer={() => setDayIndex(0)}
+        onMobile={() => show(true)}
+      />
       <main>
-        <div className="timerbar">
-          {playing ? (
-            <button
-              className="task-name"
-              onClick={() => {
-                if (running) open('call')
-                else viewToday()
-              }}
-            >
-              {name}
-            </button>
-          ) : (
-            <input
-              value={title}
-              aria-label="What are you working on?"
-              onChange={(e) => typeTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') track()
-              }}
-              maxLength={70}
-              placeholder="What are you working on?"
-            />
-          )}
-          <button className="project" onClick={() => go('Projects')}>
-            <i />
-            {project}
-          </button>
-          <IconButton
-            label={playing ? 'View billable time' : 'Billable'}
-            className={(running ? day.call.billable : (live?.billable ?? billable)) ? 'accent' : ''}
-            icon={IconCurrencyDollar}
-            size={19}
-            onClick={() => (playing ? (running ? open('call') : go('Reports')) : bill(!billable))}
-          />
-          <button className="counter" onClick={() => (running ? open('call') : viewToday())}>
-            {time}
-          </button>
-          <IconButton
-            className={'round ' + (playing ? 'stop' : '')}
-            icon={playing ? IconPlayerStopFilled : IconPlayerPlayFilled}
-            label={playing ? 'Stop timer' : 'Start timer'}
-            onClick={() => track()}
-          />
-        </div>
-        <div className="toolbar">
-          <div className="period">
-            <IconButton
-              label="Yesterday"
-              disabled={!today}
-              icon={IconChevronLeft}
-              onClick={() => setToday(false)}
-            />
-            <Menu
-              label="Day"
-              align="start"
-              trigger={
-                <button className="date">
-                  <IconCalendar size={16} />
-                  {today ? 'Today' : 'Yesterday'}
-                  <span> · Dec {today ? '29' : '28'}</span>
-                </button>
-              }
-            >
-              <Option selected={!today} onClick={() => setToday(false)}>
-                Yesterday, Dec 28
-              </Option>
-              <Option selected={today} onClick={viewToday}>
-                Today, Dec 29
-              </Option>
-            </Menu>
-            <IconButton label="Today" disabled={today} icon={IconChevronRight} onClick={viewToday} />
-          </div>
-          <div className="toolbar-right">
-            {!panel && (
-              <button className="review-button" onClick={() => open(firstIssue(day))}>
-                {done ? <IconCircleCheck size={16} /> : <IconClock size={16} />}
-                <span>{reviewName}</span>
-              </button>
-            )}
-            {!today && tab === 'Timer' && (
-              <div className="modes">
-                {[
-                  ['Calendar', IconCalendar],
-                  ['Split', IconCalendarPause],
-                  ['List', IconList],
-                ].map(([label, Icon]) => (
-                  <button
-                    key={label}
-                    aria-label={label}
-                    title={label}
-                    aria-pressed={mode === label}
-                    onClick={() => setMode(label)}
-                  >
-                    <Icon size={17} />
-                    {mode === label && <span>{label}</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-            <Menu
-              label="Display preferences"
-              trigger={
-                <button className="icon settings" aria-label="Display preferences">
-                  <IconSettings size={18} />
-                </button>
-              }
-            >
-              {preferences}
-            </Menu>
-            <IconButton
-              icon={IconLayoutSidebarRight}
-              label={panel ? 'Hide review' : 'Show review'}
-              className={panel ? 'active' : ''}
-              onClick={() => (panel ? close() : open(firstIssue(day)))}
-            />
-            <div className="device-action">
-              {panel && (state.online || state.history.length > 0) ? (
-                <button className="status" onClick={status} aria-label="iPhone">
-                  <IconDeviceMobile size={16} />
-                  <span>iPhone</span>
-                </button>
-              ) : (
-                <Status state={state} onClick={status} />
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="content">
+        <TimerBar {...{ playing, time, name, title, typeTitle, track }} onOpen={running ? openTimer : viewToday} />
+        <CalendarToolbar
+          {...{ week, dayIndex, viewDay, showPlanned, setShowPlanned, debugOptions, preferences }}
+          viewWeek={() => {
+            if (expanded) collapseReview()
+            setDayIndex(0)
+            setWeekly(true)
+          }}
+        />
+        <CalendarSummary
+          {...{ day, dayIndex, week, planned, seconds, timerExcluded }}
+          reviewing={!!review}
+        />
+        <div className={'content' + (expanded ? ' reviewing' : '')}>
           <div className="canvas">
-            {today ? (
-              <Today day={day} entries={state.today} />
-            ) : tab !== 'Timer' ? (
-              <Related tab={tab} day={day} open={open} />
-            ) : mode === 'List' ? (
-              <LogList day={view} open={open} preview={preview} />
-            ) : (
-              <Calendar day={view} {...{ active, open, zoom, setZoom, mode, preview }} />
-            )}
+            <Calendar
+              day={view}
+              original={day}
+              gesture={setGesture}
+              stopTimer={playing ? () => track() : null}
+              originalNow={nowMinute}
+              now={nextStart ?? nowMinute}
+              active={editor?.key}
+              {...{ zoom, setZoom, planned, preview }}
+              week={week && { ...schedule, seconds, goDay: viewDay }}
+              otherDay={dayIndex > 0 && { ...schedule, index: dayIndex }}
+              review={calendarReview}
+            >
+              {inline && suggestions}
+            </Calendar>
           </div>
-          {panel && renderReview}
+          <div className="review-slot">{expanded && suggestions}</div>
+          {inCalendar && pair.menu}
         </div>
       </main>
       <PhoneDialog visible={phone} close={() => show(false)} {...phoneProps} />
+      {canUndoSave && (
+        <UndoToast undo={undoSave} change={result}>
+          {!online && received !== revision ? 'Saved · Waiting for mobile sync' : received !== revision ? 'Syncing changes…' : result.notice ?? 'Changes saved'}
+        </UndoToast>
+      )}
+      {editNotice && review?.previous === editNotice.previous && !editor && (
+        <UndoToast undo={undoEdit} change={editNotice}>{editNotice.text}</UndoToast>
+      )}
+      <Dialog.Root open={resume} onOpenChange={askResume}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="veil" />
+          <Dialog.Content className="reset">
+            <Dialog.Title>Undo and resume the timer?</Dialog.Title>
+            <Dialog.Description>
+              This restores the original time logs and resumes the timer from yesterday at 16:30.
+            </Dialog.Description>
+            <div className="buttons">
+              <button onClick={() => askResume(false)}>Cancel</button>
+              <button className="primary" onClick={revert}>
+                Undo & resume
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <Dialog.Root open={reset} onOpenChange={askReset}>
         <Dialog.Portal>
           <Dialog.Overlay className="veil" />
           <Dialog.Content className="reset">
             <Dialog.Title>Reset example?</Dialog.Title>
             <Dialog.Description>
-              Restore the original logs and running timer on both screens.
+              Restore this scenario on both screens. Other scenarios stay unchanged.
             </Dialog.Description>
             <div className="buttons">
               <button onClick={() => askReset(false)}>Cancel</button>
@@ -534,6 +601,12 @@ function App() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+      {syncNotice && !phone && !canUndoSave && !editNotice && (
+        <div className="applied" role="status">
+          <IconInfoCircle size={18} aria-hidden="true" />
+          {syncNotice}
+        </div>
+      )}
       {message && (
         <div className="toast" role="status">
           {message}
@@ -542,26 +615,8 @@ function App() {
     </div>
   )
 }
-function Related({ tab, day, open }) {
-  return (
-    <div className="related">
-      <h2>{tab}</h2>
-      <strong>{tab === 'Clients' ? client : project}</strong>
-      {tab === 'Tasks' ? (
-        plans.map((plan) => (
-          <button className="log-row" key={plan.start} onClick={() => open(firstIssue(day))}>
-            {plan.title}
-            <span className="push">{range(plan)}</span>
-          </button>
-        ))
-      ) : (
-        <LogList day={day} open={open} report />
-      )}
-    </div>
-  )
-}
 createRoot(document.getElementById('root')).render(
   <Tooltip.Provider delayDuration={420}>
-    <App />
+    <Prototype />
   </Tooltip.Provider>,
 )
